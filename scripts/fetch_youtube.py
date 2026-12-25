@@ -128,7 +128,19 @@ def main():
     key = os.environ.get("YT_API_KEY")
     fetched = []
     for channel in CHANNELS:
-        videos = fetch_api(key, channel["id"]) if key else fetch_scrape(channel["id"])
+        # YouTube sometimes answers an automated visitor with a page that has no video list. Try twice, then
+        # leave the channel for next week: the catalogue keeps its videos, and the site is still published.
+        for attempt in (1, 2):
+            try:
+                videos = fetch_api(key, channel["id"]) if key else fetch_scrape(channel["id"])
+                break
+            except Exception as error:  # noqa: BLE001  (any failure here only means "try again next week")
+                print(f"{channel['name']}: attempt {attempt} failed ({type(error).__name__}: {error})", file=sys.stderr)
+                videos = None
+                time.sleep(20)
+        if videos is None:
+            print(f"::warning::{channel['name']} could not be read this time; its new videos will come next run")
+            continue
         print(f"{channel['name']}: {len(videos)} videos", file=sys.stderr)
         fetched += [{**v, "channel": channel["handle"]} for v in videos]
     known = {v["id"]: v for v in json.loads(OUT.read_text())} if OUT.exists() else {}
