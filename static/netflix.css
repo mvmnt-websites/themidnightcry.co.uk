@@ -1,0 +1,56 @@
+/* Streaming-style alternative: always dark, shelves of cards, one featured event. Loaded after style.css. */
+:root.nf {
+  --bg: #0b0b0d; --surface: #17171a; --ink: #f2f2f2; --muted: #a3a3a8; --line: #2a2a2f;
+  --accent: #e5202b; --accent-soft: #2a1113; --radius: 6px;
+  --shadow: 0 10px 30px rgb(0 0 0 / 60%); color-scheme: dark;
+}
+.nf #theme-toggle { display: none; }
+.nf .site-header { background: linear-gradient(#0b0b0d, rgb(11 11 13 / 70%)); border-bottom: 0; }
+.nf .brand { color: var(--accent); text-transform: uppercase; letter-spacing: .04em; font-weight: 700; font-size: .95rem; font-style: normal; }
+.nf .site-header nav a { color: #d0d0d4; }
+.nf .site-header nav a[aria-current], .nf .site-header nav a:hover { color: #fff; background: none; font-weight: 600; }
+.nf .bar-search { background: rgb(0 0 0 / 60%); border-color: #55555c; border-radius: 4px; }
+.nf a:hover { color: #fff; }
+
+.billboard { position: relative; min-height: min(78vh, 46rem); display: flex; align-items: flex-end; background-color: #000; background-size: cover; background-position: center 20%; margin-top: -3.8rem; }
+.billboard::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(11 11 13 / 92%) 0%, rgb(11 11 13 / 60%) 42%, rgb(11 11 13 / 5%) 75%), linear-gradient(0deg, #0b0b0d 0%, rgb(11 11 13 / 0%) 38%); }
+.billboard .wrap { position: relative; padding: 9rem 0 6rem; }
+.billboard .eyebrow { color: var(--accent); }
+.billboard h1 { font-size: clamp(2.4rem, 6vw, 4.6rem); font-weight: 700; max-width: 14em; margin: .4rem 0 .6rem; text-wrap: balance; }
+.billboard .facts { color: #d8d8dc; font-weight: 500; }
+.billboard .lede { color: #e6e6ea; max-width: 34rem; margin-top: .8rem; }
+.billboard-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.6rem; }
+.btn { display: inline-flex; align-items: center; gap: .5rem; padding: .7rem 1.4rem; border-radius: 4px; background: rgb(110 110 118 / 65%); color: #fff; font-weight: 600; text-decoration: none; }
+.btn.primary { background: #fff; color: #0b0b0d; }
+.btn:hover { filter: brightness(.85); }
+.btn.primary:hover { color: #0b0b0d; }
+
+.shelves { margin-top: -3rem; position: relative; display: grid; gap: 2.2rem; }
+.shelf .block-head { margin-bottom: .7rem; }
+.shelf .block-head h2 { font-size: 1.3rem; }
+.shelf .block-head a { color: var(--muted); font-size: .85rem; }
+.shelf-track { position: relative; }
+.row { display: flex; gap: .5rem; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding: .9rem 0 1.4rem; margin: -.9rem 0 -1.4rem; }
+.row::-webkit-scrollbar { display: none; }
+.row .card { flex: 0 0 clamp(210px, 22vw, 290px); scroll-snap-align: start; }
+.shelf-btn { position: absolute; top: .9rem; bottom: 1.4rem; width: 2.6rem; z-index: 2; border: 0; background: rgb(11 11 13 / 70%); color: #fff; font-size: 2.2rem; cursor: pointer; opacity: 0; transition: opacity .15s; }
+.shelf-btn.prev { left: 0; } .shelf-btn.next { right: 0; }
+.shelf-track:hover .shelf-btn { opacity: 1; }
+
+.nf .card { border: 0; background: var(--surface); transition: transform .2s, box-shadow .2s; }
+.nf .card:hover { transform: scale(1.05); box-shadow: var(--shadow); z-index: 1; }
+.nf .card h3 { font-size: 1rem; }
+.nf .card-body { padding: .7rem .8rem .85rem; gap: .2rem; }
+.nf .eyebrow { font-size: .7rem; }
+.nf .teaser { font-size: .82rem; color: #c9c9ce; -webkit-line-clamp: 1; }
+.nf .card-speakers { font-size: .8rem; }
+.nf .chip, .nf .tile { border-radius: 4px; }
+.nf .chip.is-on, .nf .years a[aria-current] { background: #fff; color: #0b0b0d; border-color: #fff; }
+.nf .talk.is-playing { background: var(--accent-soft); box-shadow: inset 3px 0 var(--accent); }
+.nf .hero-search.on-page { border-radius: 4px; }
+@media (max-width: 860px) {
+  .billboard { margin-top: 0; min-height: 26rem; }
+  .billboard .wrap { padding: 4rem 0 4.5rem; }
+  .shelf-btn { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .nf .card { transition: none; } .nf .card:hover { transform: none; } }

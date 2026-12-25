@@ -1,0 +1,73 @@
+{
+  "_comment": "keep: the only speakers shown on the site, each with the pattern that spots them in a video title. aliases: how a name appears in a title/description -> the name shown. legacy_prefixes: old page filename prefix -> speaker. legacy_pages: old pages that never named their speaker -> speaker. stopped: the last date a speaker presented, and who their initials mean afterwards.",
+  "aliases": {
+    "Parminder": "Parminder Biant",
+    "Curtis": "Curtis Robinson",
+    "Blessing": "Blessing Nyoni",
+    "Terrie": "Terrie Lambert",
+    "Elaine": "Elaine Steiner",
+    "Fel": "Fel House",
+    "Marcia": "Marcia Avent",
+    "Tamina": "Tamina Bläsing",
+    "Tamina Blasing": "Tamina Bläsing",
+    "Arjan": "Arjan den Heijer",
+    "Pedro": "Pedro Benitez",
+    "Eld. T. Mtetwa": "T. Mtetwa",
+    "Terri Lambert": "Terrie Lambert",
+    "Pedro Benítez": "Pedro Benitez",
+    "Aaron": "Aaron Sen",
+    "Katia": "Katia Marion",
+    "Carolina": "Carolina Almeida",
+    "Flucas YPG": "Youth Prophecy Group",
+    "Pedro Benítez Pacheco": "Pedro Benitez",
+    "CR": "Curtis Robinson",
+    "TS": "Tyler Sena"
+  },
+  "legacy_prefixes": {
+    "parminder": "Parminder Biant",
+    "tess": "Tess Lambert",
+    "thabo": "T. Mtetwa",
+    "tyler": "Tyler Sena",
+    "tamina": "Tamina Bläsing",
+    "marco": "Marco Barrios",
+    "terrie": "Terrie Lambert"
+  },
+  "legacy_names": [
+    "Parminder Biant",
+    "Tess Lambert",
+    "Terrie Lambert",
+    "Tyler Sena",
+    "Tamina Bläsing",
+    "Marco Barrios",
+    "T. Mtetwa"
+  ],
+  "keep": {
+    "Parminder Biant": "Parminder|\\bPB\\b",
+    "Tess Lambert": "\\bTess\\b|\\bTL\\b",
+    "Terrie Lambert": "\\bTerrie\\b|\\bTerri\\b",
+    "Curtis Robinson": "\\bCurtis\\b|\\bCR\\b",
+    "Pedro Benitez": "\\bPedro\\b",
+    "EB": "\\bEB\\b",
+    "Arjan den Heijer": "\\bArjan\\b",
+    "Aaron Sen": "\\bAaron\\b",
+    "Blessing Nyoni": "(?<!Tamina )\\bBlessing\\b",
+    "Tyler Sena": "\\bTyler\\b|\\bTS\\b"
+  },
+  "legacy_pages": {
+    "aspectsimagebeast": "Parminder Biant",
+    "wickedwise": "Parminder Biant",
+    "lineuponline": "Parminder Biant",
+    "tenvirgins": "Parminder Biant",
+    "conferencechurches": "Parminder Biant",
+    "propheticchain": "Parminder Biant",
+    "enteringintorest": "Parminder Biant",
+    "comingmidnightcry": "Parminder Biant",
+    "timelines_beginners": "Parminder Biant"
+  },
+  "stopped": {
+    "Tess Lambert": {
+      "last_date": "2022-07-31",
+      "afterwards": "Terrie Lambert"
+    }
+  }
+}

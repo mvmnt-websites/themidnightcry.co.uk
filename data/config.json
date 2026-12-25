@@ -1,0 +1,45 @@
+{
+  "site_name": "The Midnight Cry",
+  "site_url": "https://www.themidnightcry.co.uk",
+  "channel_id": "UC6w4zeHE0V_x2OwWMfOFuxw",
+  "channel_url": "https://www.youtube.com/@IPR1989",
+  "channel_name": "Institute for Prophetic Research",
+  "motto": "Behold, The Bridegroom Cometh....",
+  "channels": [
+    {
+      "handle": "IPR1989",
+      "id": "UC6w4zeHE0V_x2OwWMfOFuxw",
+      "name": "Institute for Prophetic Research"
+    },
+    {
+      "handle": "timeisnow3075",
+      "id": "UC9vK5vIsjs51sTl-C5pcNvA",
+      "name": "Time is Now",
+      "heading": "TIN UK"
+    },
+    {
+      "handle": "EDENAEDEN",
+      "id": "UCtfjx7jkJlgk3j4WDjm4Jqw",
+      "name": "Eden to Eden",
+      "heading": ""
+    },
+    {
+      "handle": "themidnightwatch1244",
+      "id": "UCweQlHuWvRfl9JlLScJ4srg",
+      "name": "The Midnight Watch",
+      "heading": "TMW Australia"
+    },
+    {
+      "handle": "DEBministries",
+      "id": "UCAGrKMIpb0wlTupcQnIsYug",
+      "name": "DEB Ministries",
+      "heading": "DEB Netherlands"
+    },
+    {
+      "handle": "whitestonefoundation8285",
+      "id": "UCApdXZhX3mlOvSVndDP6Rvw",
+      "name": "White Stone Foundation",
+      "heading": "WSF Canada"
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+# Checks the YouTube channels every Wednesday; when there is something new it rebuilds the site
+# and publishes it on GitHub Pages. Any push to main rebuilds and publishes too.
+name: Update and publish
+
+on:
+  schedule:
+    - cron: "17 6 * * 3"  # Wednesdays, 06:17 UTC
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "data/youtube.json"
+      - "README.md"
+
+permissions:
+  contents: write   # to save the updated video catalogue
+  pages: write
+  id-token: write
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      publish: ${{ steps.changes.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Fetch new videos
+        env:
+          YT_API_KEY: ${{ secrets.YT_API_KEY }}
+        run: python3 scripts/fetch_youtube.py
+
+      - name: See whether anything changed
+        id: changes
+        run: |
+          if git diff --quiet -- data/youtube.json && [ "${{ github.event_name }}" = "schedule" ]; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build
+        if: steps.changes.outputs.publish == 'true'
+        env:
+          SITE_BASE: ${{ vars.SITE_BASE }}  # set only while previewing at the github.io address
+        run: python3 scripts/build.py
+
+      - name: Save the updated catalogue
+        if: steps.changes.outputs.publish == 'true'
+        run: |
+          git config user.name "site-updater"
+          git config user.email "site-updater@users.noreply.github.com"
+          git add data/youtube.json
+          git diff --cached --quiet || git commit -m "Add new videos to the catalogue"
+          git pull --rebase
+          git push
+
+      - uses: actions/upload-pages-artifact@v4
+        if: steps.changes.outputs.publish == 'true'
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
