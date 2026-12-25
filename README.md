@@ -21,3 +21,5 @@ Channel uploads are grouped into events by the place tag at the end of the title
 Only English presentations by the kept speakers are published. The other channels word their titles differently, so `scripts/other_channels.py` finds the speaker's name in each title; Eden to Eden videos count only when labelled English.
 
 `python3 scripts/build.py --netflix` writes the alternative streaming-style design to `dist-netflix/`.
+
+The same generator builds danielandrevelationseminars.com from that repository's own data: `SITE_ROOT=<its folder> python3 scripts/build.py`. Options in its `data/config.json` (motto, lantern, nav, contact, redirects and so on) default to this site's behaviour, so leave them out here.

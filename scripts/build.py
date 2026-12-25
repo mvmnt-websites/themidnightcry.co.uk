@@ -12,12 +12,15 @@ from pathlib import Path
 from common import MONTH_NAMES, clean, esc, iso, parse_date, pretty_date, pretty_range, slugify
 from other_channels import parse_other
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent  # the generator: its scripts and shared assets
+# SITE_ROOT builds another site with this generator: that folder's data/, static/ and legacy_files/ are used,
+# and the site is written to its dist/. Danielandrevelationseminars.com is built this way.
+SITE = Path(os.environ.get("SITE_ROOT", ROOT)).resolve()
 # `build.py --netflix` writes an alternative streaming-style design to dist-netflix/
 NETFLIX = "--netflix" in sys.argv
-DIST = ROOT / ("dist-netflix" if NETFLIX else "dist")
-CONFIG = json.loads((ROOT / "data" / "config.json").read_text())
-SPEAKERS = json.loads((ROOT / "data" / "speakers.json").read_text())
+DIST = SITE / ("dist-netflix" if NETFLIX else "dist")
+CONFIG = json.loads((SITE / "data" / "config.json").read_text())
+SPEAKERS = json.loads((SITE / "data" / "speakers.json").read_text())
 # SITE_BASE serves the site from a sub-folder, e.g. "/themidnightcry.co.uk" for the github.io preview.
 BASE = os.environ.get("SITE_BASE", CONFIG.get("base", "")).rstrip("/")
 KEEP = SPEAKERS["keep"]  # the only speakers shown, with the pattern that finds each in a title
@@ -28,10 +31,16 @@ def url(path=""):
     return f"{BASE}/{path}"
 
 
+def static_file(name):
+    """A site's own static/ file wins over the generator's file of the same name."""
+    own = SITE / "static" / name
+    return own if own.exists() else ROOT / "static" / name
+
+
 def asset(name):
     """Address of a file in static/, tagged with its contents so browsers never show a stale copy."""
     import hashlib
-    digest = hashlib.sha1((ROOT / "static" / name).read_bytes()).hexdigest()[:8]
+    digest = hashlib.sha1(static_file(name).read_bytes()).hexdigest()[:8]
     return url(f"assets/{name}?v={digest}")
 
 
@@ -69,7 +78,7 @@ def legacy_title(event, speakers):
 
 def load_legacy():
     events = []
-    for e in json.loads((ROOT / "data" / "legacy.json").read_text()):
+    for e in json.loads((SITE / "data" / "legacy.json").read_text()):
         speakers = [n for n in SPEAKERS["legacy_names"] if n in e["title"] or n.replace("ä", "a") in e["title"]]
         section = speaker_name(e["section"])
         if not speakers and section in SPEAKERS["legacy_names"]:
@@ -203,7 +212,9 @@ def load_channel(legacy):
     order = list(channels)
     primary = order[0]
     parsed, tally = [], Counter()
-    for v in json.loads((ROOT / "data" / "youtube.json").read_text()):
+    # a site without its own catalogue uses the generator's, which the weekly job keeps up to date
+    catalogue = SITE / "data" / "youtube.json"
+    for v in json.loads((catalogue if catalogue.exists() else ROOT / "data" / "youtube.json").read_text()):
         handle = v.get("channel", primary)
         if handle == primary:
             p = {**parse_video(v), "channel": handle}
@@ -357,7 +368,9 @@ def channel_event(cluster):
         # the heading doesn't name the place ("Sunday Law Tour"), so lead with the place
         title, extra = place, name if 0 < len(name.split()) <= 4 else ""
     else:
-        title, extra = name or place or ", ".join(speakers[:2]) or "Recordings", ""
+        # with no event name, a site of several speakers names the speaker; a one-speaker site, the first talk
+        who = first["title"] if len(KEEP) == 1 else ", ".join(speakers[:2])
+        title, extra = name or place or who or "Recordings", ""
     return {
         "slug": f"{iso(first['date'])}-{slugify(place or name or title)}"[:70].strip("-"), "source": "channel",
         "sort": iso(first["date"]), "order": 0, "year": first["date"][0],
@@ -442,7 +455,7 @@ def night_sky(seed=1844):
 
 
 def page(title, body, current=None, description="", bar_search=True, over_hero=False):
-    nav = [("", "Home"), ("archive/", "Archive"), ("speakers/", "Speakers"), ("resources/", "Resources")]
+    nav = CONFIG.get("nav") or [("", "Home"), ("archive/", "Archive"), ("speakers/", "Speakers"), ("resources/", "Resources")]
     links = "".join(
         f'<a href="{url(p)}"{" aria-current=\"page\"" if p == current else ""}>{label}</a>' for p, label in nav)
     full = f"{title} · {CONFIG['site_name']}" if title else CONFIG["site_name"]
@@ -457,7 +470,7 @@ def page(title, body, current=None, description="", bar_search=True, over_hero=F
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{esc(full)}</title>
-<meta name="description" content="{esc(description or 'An archive of Bible prophecy presentations, catalogued by year, event and speaker.')}">
+<meta name="description" content="{esc(description or CONFIG.get('description', 'An archive of Bible prophecy presentations, catalogued by year, event and speaker.'))}">
 {'' if NETFLIX else '<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>'}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -482,7 +495,7 @@ def page(title, body, current=None, description="", bar_search=True, over_hero=F
 <footer class="site-footer">
   <div class="wrap">
     <p>New recordings are added automatically from the <a href="{CONFIG['channel_url']}">{esc(CONFIG['channel_name'])}</a> YouTube channel and {len(CONFIG['channels']) - 1} related channels.</p>
-    <p class="muted">{esc(CONFIG['site_name'])} · an archive since 2012</p>
+    {"".join(f"<p>{line}</p>\n    " for line in CONFIG.get("footer_lines", []))}<p class="muted">{esc(CONFIG['site_name'])} · an archive since {CONFIG.get('since', 2012)}</p>
   </div>
 </footer>
 <script src="{asset('app.js')}" defer></script>
@@ -674,9 +687,11 @@ def main():
     if DIST.exists():
         shutil.rmtree(DIST)
     shutil.copytree(ROOT / "static", DIST / "assets")
+    if SITE != ROOT and (SITE / "static").exists():
+        shutil.copytree(SITE / "static", DIST / "assets", dirs_exist_ok=True)
     shutil.move(DIST / "assets" / "favicon.svg", DIST / "favicon.svg")  # browsers look for it at the site root
-    if (ROOT / "legacy_files").exists():
-        shutil.copytree(ROOT / "legacy_files", DIST, dirs_exist_ok=True)
+    if (SITE / "legacy_files").exists():
+        shutil.copytree(SITE / "legacy_files", DIST, dirs_exist_ok=True)
 
     by_year = defaultdict(list)
     by_speaker = defaultdict(list)
@@ -694,7 +709,7 @@ def main():
         f'<a class="tile" href="{url(f"archive/{y}/")}"><strong>{y}</strong><span>{plural(len(by_year[y]), "event")}</span></a>'
         for y in years)
     write("archive/index.html", page("Archive", f"""<div class="wrap">
-  <header class="page-head"><p class="eyebrow">Archive</p><h1>Every year, back to 2012</h1>
+  <header class="page-head"><p class="eyebrow">Archive</p><h1>Every year, back to {CONFIG.get('since', 2012)}</h1>
   <p class="facts">{plural(len(events), 'event')} · {plural(total_talks, 'presentation')}</p></header>
   <div class="tiles">{tiles}</div></div>""", "archive/"))
 
@@ -748,18 +763,26 @@ def main():
 </div>""", "speakers/"))
 
     # home
+    lantern = f"""<div class="hero-art"><div class="lamp">
+    <img src="{asset('lantern.webp')}" alt="" width="460" height="900">
+    {FLAME}
+  </div></div>""" if CONFIG.get("lantern", True) else ""
+    lede = CONFIG.get("lede", "{talks:,} recorded presentations from {events:,} meetings, camp meetings and schools\n"
+                              "      since {first}, catalogued by year, event and speaker.").format(
+        talks=total_talks, events=len(events), first=min(years))
+    speakers_block = f"""
+  <section class="block">
+    <div class="block-head"><h2>Speakers</h2><a href="{url('speakers/')}">All {len(ranked)} speakers →</a></div>
+    <div class="chips">{{top}}</div>
+  </section>""" if len(ranked) > 1 else ""
     top = "".join(f'<a class="chip" href="{url("speakers/" + slugify(n) + "/")}">{esc(n)} '
                   f'<span class="muted">{talks_by(n)}</span></a>' for n in ranked[:14])
     write("index.html", page("", f"""<section class="hero">
   {night_sky()}
-  <div class="hero-art"><div class="lamp">
-    <img src="{asset('lantern.webp')}" alt="" width="460" height="900">
-    {FLAME}
-  </div></div>
+  {lantern}
   <div class="wrap">
-    <h1>{esc(CONFIG['motto'])}</h1>
-    <p class="lede">{total_talks:,} recorded presentations from {len(events):,} meetings, camp meetings and schools
-      since {min(years)}, catalogued by year, event and speaker.</p>
+    <h1>{esc(CONFIG.get('motto') or CONFIG['site_name'])}</h1>
+    <p class="lede">{lede}</p>
     <form class="hero-search" action="{url('search/')}" role="search">
       <label class="sr" for="q-hero">Search presentations</label>
       {ICONS['search']}<input id="q-hero" name="q" type="search" placeholder="Search by title, speaker or place" autocomplete="off">
@@ -771,11 +794,7 @@ def main():
   <section class="block">
     <div class="block-head"><h2>Latest</h2><a href="{url(f'archive/{years[0]}/')}">All of {years[0]} →</a></div>
     {grid(events[:8])}
-  </section>
-  <section class="block">
-    <div class="block-head"><h2>Speakers</h2><a href="{url('speakers/')}">All {len(ranked)} speakers →</a></div>
-    <div class="chips">{top}</div>
-  </section>
+  </section>{speakers_block.replace("{top}", top)}
   <section class="block">
     <div class="block-head"><h2>Browse by year</h2></div>
     <div class="tiles">{tiles}</div>
@@ -801,7 +820,7 @@ def main():
 </div>""", bar_search=False))
 
     # resources
-    resources = json.loads((ROOT / "data" / "resources.json").read_text())
+    resources = json.loads((SITE / "data" / "resources.json").read_text())
     def resource(item):
         href = item["href"] if item["href"].startswith("http") else url(item["href"])
         note = f'<span class="muted"> ({esc(item["note"])})</span>' if item.get("note") else ""
@@ -813,6 +832,13 @@ def main():
   <header class="page-head"><p class="eyebrow">Resources</p><h1>Notes and related sites</h1></header>
   {blocks}</div>""", "resources/"))
 
+    contact = CONFIG.get("contact")
+    if contact:
+        email = esc(contact["email"])
+        write("contact/index.html", page("Contact", f"""<div class="wrap">
+  <header class="page-head"><p class="eyebrow">Contact</p><h1>Contact</h1></header>
+  <section class="block"><p>{esc(contact["text"])}</p><p><a href="mailto:{email}">{email}</a></p></section></div>""", "contact/"))
+
     # old addresses keep working
     def redirect(old, new):
         write(old, f'<!doctype html><meta charset="utf-8"><title>Moved</title>'
@@ -820,10 +846,11 @@ def main():
                    f'<p>This page has moved to <a href="{url(new)}">{url(new)}</a>.</p>')
     for e in legacy:
         redirect(f"{e['slug']}.html", f"events/{e['slug']}/")
-    for y in range(2012, max(years) + 1):
-        redirect(f"{y}.html", f"archive/{y}/" if y in by_year else "archive/")
-    redirect("newvideos.html", "")
-    redirect("links.html", "resources/")
+    if CONFIG.get("year_redirects", True):
+        for y in range(2012, max(years) + 1):
+            redirect(f"{y}.html", f"archive/{y}/" if y in by_year else "archive/")
+    for old, new in CONFIG.get("redirects", {"newvideos.html": "", "links.html": "resources/"}).items():
+        redirect(old, new)
 
     print(f"{len(events)} events ({len(legacy)} from the old site, {len(channel)} from the channel), "
           f"{total_talks} presentations, {len(ranked)} speakers; {len(imported) - len(legacy)} old pages left out")
