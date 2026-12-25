@@ -85,7 +85,13 @@ def parse_other(video, channel, keep):
 
     # the date in the title wins, even a partial one; old series were uploaded years after they were given
     dated = re.sub("|".join(_FRENCH_MONTHS), lambda m: _FRENCH_MONTHS[m.group(0).lower()], raw, flags=re.I)
-    date = parse_date(dated) or parse_date(video.get("published", ""))
+    date = parse_date(dated)
+    published = parse_date(video.get("published", ""))
+    # A title that only gives a year or a month ("APS 2019") takes its day from the upload date when that
+    # falls in the same year and month; otherwise the video can't be placed next to the others of its event.
+    if date and not date[2] and published and published[0] == date[0] and date[1] in (0, published[1]):
+        date = published
+    date = date or published
     if not date:
         return None
 

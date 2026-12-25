@@ -76,6 +76,24 @@ def legacy_title(event, speakers):
     return rest if len(re.sub(r"[^A-Za-z]", "", rest)) >= 4 else ""
 
 
+def fix_year(date, event):
+    """The old pages sometimes typed the wrong year on a talk ("19/2/22" on a February 2023 page). Keep the
+    talk's day and month, and take whichever year puts it nearer the event's own date; a gathering that runs
+    over New Year keeps its December and January dates as they are."""
+    start = parse_date(event["date"])
+    if not (date and date[1] and date[2] and start and start[1]):
+        return date
+    import datetime
+    begin = datetime.date(event["year"], start[1], start[2] or 1)  # the year the page is filed under
+    def distance(year):
+        try:
+            return abs((datetime.date(year, date[1], date[2]) - begin).days)
+        except ValueError:
+            return 10 ** 6
+    best = min((date[0], event["year"] - 1, event["year"], event["year"] + 1), key=distance)
+    return (best, date[1], date[2])
+
+
 def load_legacy():
     events = []
     for e in json.loads((SITE / "data" / "legacy.json").read_text()):
@@ -95,7 +113,7 @@ def load_legacy():
                 title = title[n.end():]
             d = re.search(r"\s*-?\s*\(([^()]*\d[^()]*)\)\s*$", title)
             if d and parse_date(d.group(1), e["year"]) and parse_date(d.group(1), e["year"])[1]:
-                date_text = pretty_date(parse_date(d.group(1), e["year"]))
+                date_text = pretty_date(fix_year(parse_date(d.group(1), e["year"]), e))
                 title = title[:d.start()]
             talks.append({"n": n.group(1) if n else "", "title": title.strip(" .-") or "Untitled",
                           "speaker": "", "speakers": [], "date_text": date_text, "videos": t["videos"], "docs": t["docs"]})
@@ -156,6 +174,18 @@ def parse_video(v):
 def ordinal(date):
     import datetime
     return datetime.date(*date).toordinal() if date and date[1] and date[2] else 0
+
+
+def apart(a, b):
+    """Whether two videos under one heading belong to separate events.
+
+    Full dates are compared by the gap between them. A date missing its day can't be measured, so it only
+    stays with videos dated exactly as vaguely ("2019" with "2019"); without this a video dated just "2019"
+    once joined a 2017 event, putting Tyler's and Terrie's later presentations under 2017.
+    """
+    if ordinal(a) and ordinal(b):
+        return abs(ordinal(b) - ordinal(a)) > GAP_DAYS
+    return tuple(a) != tuple(b)
 
 
 def same_title(a, b):
@@ -327,7 +357,7 @@ def load_channel(legacy):
                                   v["published"]))
         cluster = []
         for v in group + [None]:
-            if v is None or (cluster and ordinal(v["date"]) - ordinal(cluster[-1]["date"]) > GAP_DAYS):
+            if v is None or (cluster and apart(cluster[-1]["date"], v["date"])):
                 events.append(channel_event(cluster))
                 cluster = []
             if v:
@@ -645,12 +675,13 @@ def grid(events):
 
 
 def year_page(year, events, years):
+    """A year reads like a calendar, January first; the archive and home page still lead with the newest."""
     months = defaultdict(list)
-    for e in events:
+    for e in reversed(events):  # events arrive newest first
         months[int(e["sort"][5:7] or 0)].append(e)
     sections = "".join(
         f'<section class="month"><h2>{MONTH_NAMES[m - 1] if m else "Undated"}</h2>{grid(months[m])}</section>'
-        for m in sorted(months, reverse=True))
+        for m in sorted(months, key=lambda m: m or 13))  # events without a month go last
     names = Counter(n for e in events for n in e["speakers"])
     filters = "".join(
         f'<button type="button" class="chip" data-filter="{esc(n)}">{esc(n)} <span class="muted">{c}</span></button>'
@@ -680,6 +711,13 @@ def main():
         e["speakers"] = [n for n in e["speakers"] if n in KEEP]
     legacy = [e for e in imported if e["speakers"]]
     channel, tally = load_channel(legacy)
+    # A gathering lasts days, not months: an event whose videos are further apart has swallowed another one.
+    # Flag it in the build log (and on GitHub's run page) rather than publish it silently.
+    for e in channel:
+        days = [ordinal(parse_date(t["date_text"])) for t in e["talks"] if t["date_text"]]
+        days = [d for d in days if d]
+        if days and max(days) - min(days) > 31:
+            print(f"::warning::Event {e['slug']} spans {max(days) - min(days)} days; check how its videos are dated")
     events = sorted(legacy + channel, key=lambda e: (e["sort"], e["order"]), reverse=True)
     by_slug = {e["slug"]: e for e in events}
     assert len(by_slug) == len(events), "duplicate event slugs"
@@ -828,8 +866,11 @@ def main():
     blocks = "".join(
         f'<section class="block"><div class="block-head"><h2>{esc(g["title"])}</h2></div>'
         f'<ul class="link-list">{"".join(resource(i) for i in g["items"])}</ul></section>' for g in resources)
+    # with nothing listed in resources.json, the page says it is being put together
+    heading = "Notes and related sites" if resources else "Under construction"
+    blocks = blocks or '<section class="block"><p>This page is being rebuilt. Please check back soon.</p></section>'
     write("resources/index.html", page("Resources", f"""<div class="wrap">
-  <header class="page-head"><p class="eyebrow">Resources</p><h1>Notes and related sites</h1></header>
+  <header class="page-head"><p class="eyebrow">Resources</p><h1>{heading}</h1></header>
   {blocks}</div>""", "resources/"))
 
     contact = CONFIG.get("contact")
