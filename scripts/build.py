@@ -112,9 +112,13 @@ def load_legacy():
             if n:
                 title = title[n.end():]
             d = re.search(r"\s*-?\s*\(([^()]*\d[^()]*)\)\s*$", title)
+            lead = re.match(r"\((\d{1,2}[./-]\d{1,2}[./-]\d{2,4})\s*([^()]*)\)[.\s]*", title)  # "(17/2/18 Morning 1) The Will"
             if d and parse_date(d.group(1), e["year"]) and parse_date(d.group(1), e["year"])[1]:
                 date_text = pretty_date(fix_year(parse_date(d.group(1), e["year"]), e))
                 title = title[:d.start()]
+            elif lead and parse_date(lead.group(1)) and parse_date(lead.group(1))[2]:
+                date_text = pretty_date(fix_year(parse_date(lead.group(1)), e))
+                title = title[lead.end():] + (f" ({lead.group(2).strip(' .')})" if lead.group(2).strip(" .") else "")
             talks.append({"n": n.group(1) if n else "", "title": title.strip(" .-") or "Untitled",
                           "speaker": "", "speakers": [], "date_text": date_text, "videos": t["videos"], "docs": t["docs"]})
         topic = legacy_title(e, speakers)
@@ -244,8 +248,13 @@ def load_channel(legacy):
     parsed, tally = [], Counter()
     # a site without its own catalogue uses the generator's, which the weekly job keeps up to date
     catalogue = SITE / "data" / "youtube.json"
+    # English titles for videos titled in another language, used only to spot a presentation already on the site
+    found = [d / "translations.json" for d in (SITE / "data", ROOT / "data") if (d / "translations.json").exists()]
+    translations = json.loads(found[0].read_text()) if found else {}
     for v in json.loads((catalogue if catalogue.exists() else ROOT / "data" / "youtube.json").read_text()):
         handle = v.get("channel", primary)
+        if handle not in channels:
+            continue  # a channel this site doesn't follow (sites can share one catalogue)
         if handle == primary:
             p = {**parse_video(v), "channel": handle}
             if re.search(r"spanish only|chinese translation|biling", v["title"], re.I):
@@ -256,6 +265,8 @@ def load_channel(legacy):
                 p = {**p, "speakers": named} if named else None
         else:
             p = parse_other(v, channels[handle], KEEP)
+        if p and v["id"] in translations:
+            p["match_title"] = translations[v["id"]]
         if p:
             parsed.append(p)
         else:
@@ -292,9 +303,10 @@ def load_channel(legacy):
             key = talk_key(t["title"])
             if date and date[2]:
                 by_date[ordinal(date)].append((key, t, set(e["speakers"]), t["title"], None))
-            by_year[e["year"]].append((key, t, bool(date and date[2]), t["title"], None))
+            by_year[e["year"]].append((key, t, bool(date and date[2]), t["title"], None, set(e["speakers"])))
 
     def existing(p):
+        p = {**p, "title": p.get("match_title") or p["title"]}  # compare in English
         key, dated = talk_key(p["title"]), bool(p["date"][2])
         if dated:
             day = ordinal(p["date"])
@@ -307,9 +319,11 @@ def load_channel(legacy):
                             or (shared and title_words(p["title"]) == title_words(title)):
                         return talk, True
         if len(key) >= 10:  # too many short titles ("Q&A", "Part 2") repeat within a year to match on year alone
-            for other, talk, other_dated, title, channel in by_year[p["date"][0]]:
+            for other, talk, other_dated, title, channel, speakers in by_year[p["date"][0]]:
+                # matching on the year alone is loose, so it also needs the same speaker: another speaker's
+                # "Compare and Contrast" that year is a different presentation
                 if channel != p["channel"] and not (dated and other_dated) and same_title(key, other) \
-                        and not different_parts(p["title"], title):
+                        and speakers & set(p["speakers"]) and not different_parts(p["title"], title):
                     return talk, True
         return None, False
 
@@ -322,10 +336,11 @@ def load_channel(legacy):
                 swapped.add(id(talk))
             tally["already in the catalogue"] += 1
             continue
-        key = talk_key(p["title"])
+        english = p.get("match_title") or p["title"]
+        key = talk_key(english)
         if p["date"][2]:
-            by_date[ordinal(p["date"])].append((key, None, set(p["speakers"]), p["title"], p["channel"]))
-        by_year[p["date"][0]].append((key, None, bool(p["date"][2]), p["title"], p["channel"]))
+            by_date[ordinal(p["date"])].append((key, None, set(p["speakers"]), english, p["channel"]))
+        by_year[p["date"][0]].append((key, None, bool(p["date"][2]), english, p["channel"], set(p["speakers"])))
         tally[channels[p["channel"]]["name"]] += 1
         heading = p["tag"] or p["series"] or ", ".join(p["speakers"]) or "Other"
         p["heading"] = heading
@@ -711,12 +726,12 @@ def main():
         e["speakers"] = [n for n in e["speakers"] if n in KEEP]
     legacy = [e for e in imported if e["speakers"]]
     channel, tally = load_channel(legacy)
-    # A gathering lasts days, not months: an event whose videos are further apart has swallowed another one.
+    # A gathering lasts days or weeks, not months: an event whose videos are further apart has swallowed another one.
     # Flag it in the build log (and on GitHub's run page) rather than publish it silently.
     for e in channel:
         days = [ordinal(parse_date(t["date_text"])) for t in e["talks"] if t["date_text"]]
         days = [d for d in days if d]
-        if days and max(days) - min(days) > 31:
+        if days and max(days) - min(days) > 90:  # schools can run five or six weeks
             print(f"::warning::Event {e['slug']} spans {max(days) - min(days)} days; check how its videos are dated")
     events = sorted(legacy + channel, key=lambda e: (e["sort"], e["order"]), reverse=True)
     by_slug = {e["slug"]: e for e in events}

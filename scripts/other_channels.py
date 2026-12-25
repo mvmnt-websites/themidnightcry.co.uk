@@ -74,7 +74,14 @@ def parse_other(video, channel, keep):
     # names that were only given as initials ("TL"), which more than one speaker can share
     guessed = {name for name, pattern in keep.items()
                if all(re.fullmatch(r"[A-Z]{2}", m.group(0)) for m in re.finditer(pattern, raw)) and re.search(pattern, raw)}
+    if channel.get("speakers"):  # a channel taken only for some of the kept speakers
+        found = [(at, name) for at, name in found if name in channel["speakers"]]
     if not found or re.search(r"Review of|[’']s Study", raw):  # someone else discussing a kept speaker's work
+        return None
+    # An "interpreted" channel records English talks with live interpretation and titles them in the
+    # interpreter's language, so the title can't show whether it's English; only its Spanish copies are left out.
+    interpreted = channel.get("interpreted", False)
+    if interpreted and re.search(r"espanhol|espa[ñn]ol|spanish", raw, re.I):
         return None
     speakers = list(dict.fromkeys(name for _, name in sorted(found)))
     eden = channel["handle"] == "EDENAEDEN"
@@ -94,6 +101,16 @@ def parse_other(video, channel, keep):
     date = date or published
     if not date:
         return None
+    # "(21/01/19)" on a video uploaded in January 2020 among others dated 2020: the year was typed as last
+    # year's. When the following year puts the talk shortly before its upload, that is the year meant.
+    if date[2] and published and published[2] and published[0] == date[0] + 1:
+        import datetime
+        try:
+            lag = (datetime.date(*published) - datetime.date(date[0] + 1, date[1], date[2])).days
+        except ValueError:
+            lag = -1
+        if 0 <= lag <= 40:
+            date = (date[0] + 1, date[1], date[2])
 
     text = _DATES.sub(" ", raw)
     name = re.search(keep[speakers[0]], text)
@@ -114,7 +131,9 @@ def parse_other(video, channel, keep):
                 for h in halves]
         title = halves[0] if lean[0] > lean[1] else halves[1]
     title = _tidy(re.sub(r"\s*[-–]?\s*\bEnglish version\b", "", title.lstrip("]"), flags=re.I))
-    if not is_english(raw, title, strict=channel["handle"] == "DEBministries") or _letters(title) < 2:
+    # what was left of a bracketed date: "(17/2/18 manhã 1) A Vontade" -> "A Vontade"
+    title = _tidy(re.sub(r"^[^()]{1,20}\)\s*", "", title))
+    if (_letters(title) < 2 and not re.fullmatch(r"(1[89]|20)\d\d", title)) or not (interpreted or is_english(raw, title, strict=channel["handle"] == "DEBministries")):
         return None
     occasion = re.sub(r"\b(English|Anglais|version)\b|(?<!\d)\d{1,3}\s*[.)]?\s*$", " ", _tidy(occasion), flags=re.I)
     occasion = _tidy(re.sub(r"^[\s\d\-–:]+", "", _tidy(occasion)))
